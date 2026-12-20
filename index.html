@@ -1730,7 +1730,7 @@
 
     function computeIndividualRankings(members, pairs) {
       if (members.length < 3) return [];
-      return members.map(m => {
+      const sorted = members.map(m => {
         const myPairs = pairs.filter(p => p.a.id === m.id || p.b.id === m.id);
         const avgScore = myPairs.length > 0
           ? Math.round(myPairs.reduce((sum, p) => sum + p.res.totalScore, 0) / myPairs.length)
@@ -1746,6 +1746,19 @@
           bestPartnerScore: bestPair ? bestPair.res.totalScore : 0
         };
       }).sort((x, y) => y.avgScore - x.avgScore);
+
+      const scoreCounts = new Map();
+      sorted.forEach(item => scoreCounts.set(item.avgScore, (scoreCounts.get(item.avgScore) || 0) + 1));
+
+      let currentRank = 1;
+      sorted.forEach((item, idx) => {
+        if (idx > 0 && item.avgScore < sorted[idx - 1].avgScore) {
+          currentRank = idx + 1;
+        }
+        item.rank = currentRank;
+        item.isTied = (scoreCounts.get(item.avgScore) || 0) > 1;
+      });
+      return sorted;
     }
 
     function renderIndividualRanking(members, pairs) {
@@ -1759,17 +1772,26 @@
         return;
       }
 
-      const top = rankings[0];
-      badgeEl.textContent = `👑 우리 모임의 중심: ${top.member.name} (평균 ${top.avgScore}점)`;
+      const firstPlaces = rankings.filter(r => r.rank === 1);
+      if (firstPlaces.length === 1) {
+        badgeEl.textContent = `👑 우리 모임의 중심: ${firstPlaces[0].member.name} (평균 ${firstPlaces[0].avgScore}점)`;
+      } else if (firstPlaces.length <= 3) {
+        badgeEl.textContent = `👑 우리 모임의 중심: ${firstPlaces.map(r => r.member.name).join(" · ")} (공동 1위 · 평균 ${firstPlaces[0].avgScore}점)`;
+      } else {
+        badgeEl.textContent = `👑 우리 모임의 중심: ${firstPlaces[0].member.name} 외 ${firstPlaces.length - 1}명 (공동 1위 · 평균 ${firstPlaces[0].avgScore}점)`;
+      }
 
-      container.innerHTML = rankings.map((r, idx) => {
-        const isFirst = idx === 0;
+      container.innerHTML = rankings.map((r) => {
+        const isFirst = r.rank === 1;
         const barColor = r.avgScore >= 80 ? "bg-[#ff9eb0]" : r.avgScore >= 65 ? "bg-indigo-400" : "bg-[#93c5fd]";
+        const rankNote = isFirst
+          ? `<span class="text-amber-700 font-bold">${firstPlaces.length > 1 ? "👑 공동 1위" : "👑 모임 케미 1위"}</span>`
+          : (r.isTied ? `<span class="text-slate-400 font-semibold">공동 ${r.rank}위</span>` : "");
         return `
           <div class="p-3.5 rounded-xl border ${isFirst ? "border-amber-300 bg-amber-50/35" : "border-slate-200/80 bg-slate-50/50"} space-y-2">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0 flex-wrap">
-                <span class="w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 ${isFirst ? "bg-amber-400 text-white" : "bg-white text-slate-500 border border-slate-200"}">${isFirst ? "1" : idx + 1}</span>
+                <span class="w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 ${isFirst ? "bg-amber-400 text-white" : "bg-white text-slate-500 border border-slate-200"}">${r.rank}</span>
                 <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(r.member.name)}</span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${TYPE_META[r.type].badge}">${r.type}</span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.role.style}">${r.role.emoji} ${r.role.title}</span>
@@ -1781,7 +1803,7 @@
             </div>
             <div class="flex items-center justify-between text-[11px] text-slate-500">
               <span>최고 단짝: <strong class="text-slate-700">${escapeHtml(r.bestPartnerName)}</strong> (${r.bestPartnerScore}점)</span>
-              ${isFirst ? `<span class="text-amber-700 font-bold">👑 모임 케미 1위</span>` : ""}
+              ${rankNote}
             </div>
           </div>
         `;
@@ -1814,7 +1836,20 @@
       const avg = pairs.length > 0 ? Math.round(pairs.reduce((acc, p) => acc + p.res.totalScore, 0) / pairs.length) : 0;
       const sortedPairs = [...pairs].sort((x, y) => y.res.totalScore - x.res.totalScore);
       const best = sortedPairs[0];
-      const topMember = rankings[0];
+      const firstPlaces = rankings.filter(r => r.rank === 1);
+      const topMember = firstPlaces[0];
+      const topCenterVal = !topMember
+        ? "3명 이상 필요"
+        : firstPlaces.length === 1
+          ? topMember.member.name
+          : firstPlaces.length <= 2
+            ? firstPlaces.map(r => r.member.name).join(" · ")
+            : `${topMember.member.name} 외 ${firstPlaces.length - 1}명`;
+      const topCenterSub = !topMember
+        ? "멤버 추가 후 분석"
+        : firstPlaces.length === 1
+          ? `평균 ${topMember.avgScore}점 · ${topMember.role.title}`
+          : `공동 1위 · 평균 ${topMember.avgScore}점`;
 
       const W = 900;
       const memberRows = Math.ceil(members.length / 2);
@@ -1878,7 +1913,7 @@
       const kpis = [
         { label: "그룹 평균 궁합", val: `${avg}점`, sub: avg >= 80 ? "찰떡 케미 팀" : avg >= 65 ? "안정적 케미" : "개성 강한 조합", accent: "#e11d48", bg: "#fff1f2" },
         { label: "최고의 케미 쌍", val: (members.length >= 3 && best) ? `${best.a.name} × ${best.b.name}` : "3명 이상 필요", sub: (members.length >= 3 && best) ? `${best.res.totalScore}점 (${best.res.typeA}·${best.res.typeB})` : "멤버 추가 후 분석", accent: "#4f46e5", bg: "#eef2ff" },
-        { label: "👑 우리 모임의 중심", val: topMember ? topMember.member.name : "3명 이상 필요", sub: topMember ? `평균 ${topMember.avgScore}점 · ${topMember.role.title}` : "멤버 추가 후 분석", accent: "#b45309", bg: "#fffbeb" }
+        { label: "👑 우리 모임의 중심", val: topCenterVal, sub: topCenterSub, accent: "#b45309", bg: "#fffbeb" }
       ];
 
       kpis.forEach((k, i) => {
