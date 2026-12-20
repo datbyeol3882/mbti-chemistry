@@ -2369,24 +2369,30 @@
         return;
       }
 
-      listEl.innerHTML = snaps.map(sn => `
+      listEl.innerHTML = snaps.map(sn => {
+        const showExtremes = Number(sn.memberCount) >= 3 && sn.bestPairText && sn.worstPairText;
+        const detailHtml = showExtremes
+          ? `<div class="text-xs text-slate-600">
+              최고 케미: <strong class="text-slate-800">${escapeHtml(sn.bestPairText)}</strong>
+              <span class="mx-1.5 text-slate-300">|</span>
+              노력 필요: <strong class="text-slate-700">${escapeHtml(sn.worstPairText)}</strong>
+            </div>`
+          : `<div class="text-xs text-slate-500">최고 케미 · 노력 필요 쌍은 3명 이상부터 분석돼요.</div>`;
+        return `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70">
           <div class="space-y-1 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-xs font-bold text-slate-800">${escapeHtml(sn.savedAt)}</span>
               <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700">${sn.memberCount}명 기준 · 평균 ${sn.avgScore}점</span>
             </div>
-            <div class="text-xs text-slate-600">
-              최고 케미: <strong class="text-slate-800">${escapeHtml(sn.bestPairText)}</strong>
-              <span class="mx-1.5 text-slate-300">|</span>
-              노력 필요: <strong class="text-slate-700">${escapeHtml(sn.worstPairText)}</strong>
-            </div>
+            ${detailHtml}
           </div>
           <button type="button" data-delete-snap="${sn.id}" class="self-end sm:self-center p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0" aria-label="기록 삭제">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
-      `).join("");
+      `;
+      }).join("");
 
       listEl.querySelectorAll("button[data-delete-snap]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -3009,6 +3015,7 @@
           return;
         }
         const avg = Math.round(pairs.reduce((acc, p) => acc + p.res.totalScore, 0) / pairs.length);
+        const hasExtremes = group.members.length >= 3;
         const sortedDesc = [...pairs].sort((x, y) => y.res.totalScore - x.res.totalScore);
         const best = sortedDesc[0];
         const worst = sortedDesc[sortedDesc.length - 1];
@@ -3020,8 +3027,8 @@
           savedAt: now,
           memberCount: group.members.length,
           avgScore: avg,
-          bestPairText: `${best.a.name} · ${best.b.name} (${best.res.totalScore}점)`,
-          worstPairText: `${worst.a.name} · ${worst.b.name} (${worst.res.totalScore}점)`
+          bestPairText: hasExtremes ? `${best.a.name} · ${best.b.name} (${best.res.totalScore}점)` : "",
+          worstPairText: hasExtremes ? `${worst.a.name} · ${worst.b.name} (${worst.res.totalScore}점)` : ""
         });
         group.updatedAt = now;
         saveState();
@@ -3040,11 +3047,15 @@
           return;
         }
         const avg = Math.round(pairs.reduce((acc, p) => acc + p.res.totalScore, 0) / pairs.length);
+        const hasExtremes = group.members.length >= 3;
         const sortedDesc = [...pairs].sort((x, y) => y.res.totalScore - x.res.totalScore);
         const best = sortedDesc[0];
         const worst = sortedDesc[sortedDesc.length - 1];
         const memberStr = group.members.map(m => `${m.name}(${getTypeFromScores(m.scores)})`).join(", ");
-        const text = `[MBTI 케미 랩 · ${group.name} (${group.code})]\n참여 멤버(${group.members.length}명): ${memberStr}\n그룹 평균 궁합: ${avg}점\n최고 케미: ${best.a.name} × ${best.b.name} (${best.res.totalScore}점)\n노력 필요: ${worst.a.name} × ${worst.b.name} (${worst.res.totalScore}점)`;
+        const extremesLines = hasExtremes
+          ? `\n최고 케미: ${best.a.name} × ${best.b.name} (${best.res.totalScore}점)\n노력 필요: ${worst.a.name} × ${worst.b.name} (${worst.res.totalScore}점)`
+          : "";
+        const text = `[MBTI 케미 랩 · ${group.name} (${group.code})]\n참여 멤버(${group.members.length}명): ${memberStr}\n그룹 평균 궁합: ${avg}점${extremesLines}`;
         copyTextToClipboard(text, "그룹 궁합 결과 요약이 복사되었어요!");
       });
 
